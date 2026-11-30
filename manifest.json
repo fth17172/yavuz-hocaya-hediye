@@ -1,11 +1,11 @@
 {
-  "name": "Kürsü — Yavuz Hoca",
+  "name": "Kürsü Neon — Yavuz Hoca",
   "short_name": "Kürsü",
-  "description": "Öğretmenler için saha notları, akıllı sınıf algılama ve ders programı.",
+  "description": "Öğretmenler için neon saha notları, akıllı sınıf algılama ve ders programı.",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#090B0E",
-  "theme_color": "#090B0E",
+  "background_color": "#05070D",
+  "theme_color": "#05070D",
   "orientation": "portrait",
   "icons": [
     {

@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kursu-v4-pro-cache';
+const CACHE_NAME = 'kursu-v7-fixed-cache';
 const ASSETS = [
   './',
   './index.html',
@@ -26,8 +26,12 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   event.respondWith(
-    caches.match(event.request).then((cached) => {
-      return cached || fetch(event.request).catch(() => caches.match('./index.html'));
-    })
+    fetch(event.request)
+      .then((res) => {
+        const clone = res.clone();
+        caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+        return res;
+      })
+      .catch(() => caches.match(event.request).then((c) => c || caches.match('./index.html')))
   );
 });

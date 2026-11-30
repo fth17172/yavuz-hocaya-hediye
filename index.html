@@ -3,8 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#090B0E" />
-  <title>Kürsü — Yavuz Hoca</title>
+  <meta name="theme-color" content="#05070D" />
+  <title>Kürsü Neon — Yavuz Hoca</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
@@ -12,35 +12,50 @@
 </head>
 <body>
 
-  <div id="toastPill" class="toast-pill"></div>
-
-  <!-- Subtle Install Strip (only shown when browser supports PWA install) -->
-  <div id="installStrip" class="install-strip">
-    <div class="install-strip-inner">
-      <span class="install-strip-text"><strong>Kürsü</strong>’yü ana ekrana ekleyerek uygulama gibi kullanın</span>
-      <button id="installTriggerBtn" class="btn-install-pill" type="button">Yükle</button>
-    </div>
+  <!-- Animated Ambient Neon Orbs (pointer-events: none) -->
+  <div class="ambient-bg" aria-hidden="true">
+    <div class="orb orb-1"></div>
+    <div class="orb orb-2"></div>
+    <div class="orb orb-3"></div>
   </div>
 
-  <!-- Sticky Glass Header -->
+  <div id="toastPill" class="toast-pill"></div>
+
+  <!-- Sticky Neon Glass Header -->
   <header class="app-header">
     <div class="header-inner">
       <div class="brand-cluster">
         <img src="./icon.svg" alt="Kürsü" class="brand-logo" />
-        <div>
+        <div class="brand-text-wrap">
           <h1 class="brand-name">Kürsü</h1>
           <p class="brand-dedication">Yavuz Hoca’ya Hediye • Öğretmenler Gününüz Kutlu Olsun</p>
         </div>
       </div>
 
       <div class="header-actions">
-        <button id="notifChip" class="status-chip" type="button">
-          <span class="dot"></span>
-          <span class="label">Bildirim</span>
+        <button id="headerInstallBtn" class="btn-header-install" type="button" title="Uygulamayı Telefona Kur">
+          <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6">
+            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
+            <polyline points="7 10 12 15 17 10"/>
+            <line x1="12" y1="15" x2="12" y2="3"/>
+          </svg>
+          <span>Yükle</span>
         </button>
-        <button id="micChip" class="status-chip" type="button">
-          <span class="dot"></span>
-          <span class="label">Mikrofon</span>
+
+        <button id="notifChip" class="icon-status-btn" type="button" title="Bildirim İzni">
+          <span class="status-dot"></span>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M18 8A6 6 0 0 0 6 8c0 7-3 9-3 9h18s-3-2-3-9"/>
+            <path d="M13.73 21a2 2 0 0 1-3.46 0"/>
+          </svg>
+        </button>
+
+        <button id="micChip" class="icon-status-btn" type="button" title="Mikrofon İzni">
+          <span class="status-dot"></span>
+          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+          </svg>
         </button>
       </div>
     </div>
@@ -51,6 +66,23 @@
 
     <!-- Notes View -->
     <section id="view-notes" class="view-section active">
+
+      <div class="hero-brief-card">
+        <div class="hero-brief-left">
+          <div class="hero-badge-icon">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
+              <circle cx="12" cy="12" r="10"/>
+              <polyline points="12 6 12 12 16 14"/>
+            </svg>
+          </div>
+          <div style="min-width:0;">
+            <div id="heroBriefKicker" class="hero-brief-kicker">Hızlı Saha Defteri</div>
+            <div id="heroBriefTitle" class="hero-brief-title">Notlarınız hazır</div>
+          </div>
+        </div>
+        <button id="heroQuickBtn" class="hero-quick-btn" type="button">Program</button>
+      </div>
+
       <div class="filter-header">
         <span class="section-kicker">Sınıflar</span>
         <span id="noteCounter" class="note-counter">0 kayıt</span>
@@ -112,7 +144,7 @@
     <div class="dock-inner">
 
       <div id="smartDetectBanner" class="smart-detect-banner">
-        <span id="smartDetectLabel">Otomatik Sınıf: 8-A</span>
+        <span id="smartDetectLabel">Otomatik Sınıf Etiketi: 8-A</span>
         <button id="dismissDetectBtn" class="smart-detect-dismiss" type="button">Kaldır</button>
       </div>
 
@@ -168,6 +200,22 @@
         </button>
       </nav>
 
+    </div>
+  </div>
+
+  <!-- Install Guide Bottom Sheet -->
+  <div id="installGuideSheet" class="sheet-backdrop">
+    <div class="sheet-panel">
+      <div class="sheet-top">
+        <h3>Kürsü’yü Ana Ekrana Kurun</h3>
+        <button class="tool-icon-btn close-sheet" type="button">&times;</button>
+      </div>
+      <p style="font-size:0.82rem;color:var(--text-secondary);">Tarayıcınız otomatik kurulum penceresini henüz tetiklemediyse 2 saniyede ana ekrana ekleyebilirsiniz:</p>
+      <div class="install-steps-list">
+        <div class="install-step-item"><strong>Android (Chrome):</strong> Sağ üstteki <strong>⋮ (Üç Nokta)</strong> menüsüne dokunun ve <strong>"Uygulamayı yükle"</strong> veya <strong>"Ana ekrana ekle"</strong> seçeneğini seçin.</div>
+        <div class="install-step-item"><strong>iPhone (Safari):</strong> Alt bardaki <strong>Paylaş</strong> simgesine dokunun ve <strong>"Ana Ekrana Ekle"</strong>ye basın.</div>
+      </div>
+      <button type="button" class="btn-primary-full close-sheet" style="width:100%;">Tamam</button>
     </div>
   </div>
 
