@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kursu-v1';
+const CACHE_NAME = 'kursu-v4-pro-cache';
 const ASSETS = [
   './',
   './index.html',

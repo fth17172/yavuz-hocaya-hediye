@@ -1,19 +1,19 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
   <defs>
-    <linearGradient id="bg" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#1E2022"/>
-      <stop offset="100%" stop-color="#121314"/>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#14181F"/>
+      <stop offset="100%" stop-color="#090B0E"/>
     </linearGradient>
-    <linearGradient id="accent" x1="0%" y1="0%" x2="100%" y2="100%">
-      <stop offset="0%" stop-color="#E07A5F"/>
-      <stop offset="100%" stop-color="#C85A3B"/>
+    <linearGradient id="amberGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#F59E0B"/>
+      <stop offset="100%" stop-color="#D97706"/>
     </linearGradient>
   </defs>
-  <rect width="512" height="512" rx="112" fill="url(#bg)"/>
-  <rect x="24" y="24" width="464" height="464" rx="92" fill="none" stroke="#2D3033" stroke-width="4"/>
-  <!-- Fountain Pen / Compass Nib Stylized -->
-  <path d="M256 108 L352 268 L304 376 L208 376 L160 268 Z" fill="url(#accent)"/>
-  <circle cx="256" cy="244" r="22" fill="#121314"/>
-  <path d="M256 108 L256 222" stroke="#121314" stroke-width="12" stroke-linecap="round"/>
-  <rect x="196" y="392" width="120" height="16" rx="8" fill="#F4F1EA"/>
+  <rect width="512" height="512" rx="120" fill="url(#bgGrad)"/>
+  <rect x="20" y="20" width="472" height="472" rx="102" fill="none" stroke="#222732" stroke-width="4"/>
+  <!-- Minimalist Architectural Lectern / Book + K Monogram -->
+  <path d="M164 136 L164 376" stroke="#F8FAFC" stroke-width="28" stroke-linecap="round"/>
+  <path d="M178 256 L326 144" stroke="#F8FAFC" stroke-width="28" stroke-linecap="round"/>
+  <path d="M214 230 L344 372" stroke="url(#amberGrad)" stroke-width="28" stroke-linecap="round"/>
+  <circle cx="352" cy="144" r="18" fill="#10B981"/>
 </svg>

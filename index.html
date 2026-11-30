@@ -3,10 +3,8 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
-  <meta name="theme-color" content="#121314" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
-  <title>Kürsü — Yavuz Hoca Saha Asistanı</title>
+  <meta name="theme-color" content="#090B0E" />
+  <title>Kürsü — Yavuz Hoca</title>
   <link rel="manifest" href="./manifest.json" />
   <link rel="icon" type="image/svg+xml" href="./icon.svg" />
   <link rel="apple-touch-icon" href="./icon.svg" />
@@ -14,36 +12,36 @@
 </head>
 <body>
 
-  <div id="toast" class="toast"></div>
+  <div id="toastPill" class="toast-pill"></div>
 
-  <!-- Header -->
+  <!-- Subtle Install Strip (only shown when browser supports PWA install) -->
+  <div id="installStrip" class="install-strip">
+    <div class="install-strip-inner">
+      <span class="install-strip-text"><strong>Kürsü</strong>’yü ana ekrana ekleyerek uygulama gibi kullanın</span>
+      <button id="installTriggerBtn" class="btn-install-pill" type="button">Yükle</button>
+    </div>
+  </div>
+
+  <!-- Sticky Glass Header -->
   <header class="app-header">
-    <div class="header-top">
-      <div class="brand">
-        <img src="./icon.svg" alt="Kürsü Logo" class="brand-logo" />
-        <div class="brand-text">
-          <h1>Kürsü</h1>
-          <div class="brand-dedication">Yavuz Hoca’ya Hediye • Öğretmenler Gününüz Kutlu Olsun</div>
+    <div class="header-inner">
+      <div class="brand-cluster">
+        <img src="./icon.svg" alt="Kürsü" class="brand-logo" />
+        <div>
+          <h1 class="brand-name">Kürsü</h1>
+          <p class="brand-dedication">Yavuz Hoca’ya Hediye • Öğretmenler Gününüz Kutlu Olsun</p>
         </div>
       </div>
 
       <div class="header-actions">
-        <button id="installBtn" class="btn-install" title="Uygulamayı Telefona Yükle">
-          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5">
-            <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/>
-            <polyline points="7 10 12 15 17 10"/>
-            <line x1="12" y1="15" x2="12" y2="3"/>
-          </svg>
-          Yükle
+        <button id="notifChip" class="status-chip" type="button">
+          <span class="dot"></span>
+          <span class="label">Bildirim</span>
         </button>
-      </div>
-    </div>
-
-    <!-- Live Next Class Indicator -->
-    <div id="nextClassBanner" class="next-class-bar" style="display:none;">
-      <div class="next-class-info">
-        <span class="live-dot"></span>
-        <span id="nextClassText"></span>
+        <button id="micChip" class="status-chip" type="button">
+          <span class="dot"></span>
+          <span class="label">Mikrofon</span>
+        </button>
       </div>
     </div>
   </header>
@@ -51,76 +49,83 @@
   <!-- Main Workspace -->
   <main class="main-container">
 
-    <!-- VIEW 1: NOTES & CLASS LOGS -->
+    <!-- Notes View -->
     <section id="view-notes" class="view-section active">
-      <div class="class-bar-header">
-        <span class="section-label">Sınıflarım</span>
+      <div class="filter-header">
+        <span class="section-kicker">Sınıflar</span>
+        <span id="noteCounter" class="note-counter">0 kayıt</span>
       </div>
 
       <div id="classScroller" class="class-scroller"></div>
 
-      <div class="search-box">
+      <div class="search-field">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <circle cx="11" cy="11" r="8"/><line x1="21" y1="21" x2="16.65" y2="16.65"/>
         </svg>
-        <input type="search" id="searchInput" placeholder="Notlarda veya sınıflarda ara..." />
+        <input type="search" id="searchInput" placeholder="Not veya sınıf ara..." />
       </div>
 
-      <div id="notesList" class="notes-list"></div>
+      <div id="notesFeed" class="notes-feed"></div>
     </section>
 
-    <!-- VIEW 2: WEEKLY SCHEDULE -->
+    <!-- Schedule View -->
     <section id="view-schedule" class="view-section">
-      <div id="dayTabs" class="day-tabs"></div>
+      <div id="segmentedDays" class="segmented-days"></div>
 
-      <div class="schedule-header">
-        <h2 id="selectedDayTitle" style="font-size:1.05rem;">Program</h2>
-        <button id="openAddLessonBtn" class="btn-primary-sm">+ Ders Ekle</button>
+      <div class="section-bar">
+        <h2 id="dayTitle">Ders Programı</h2>
+        <button id="openLessonSheetBtn" class="btn-secondary-sm" type="button">+ Ders Ekle</button>
       </div>
 
-      <div id="scheduleList" class="schedule-list"></div>
+      <div id="lessonsStack" class="lessons-stack"></div>
     </section>
 
-    <!-- VIEW 3: PRACTICAL FIELD TOOLS -->
+    <!-- Tools View -->
     <section id="view-tools" class="view-section">
-      <div class="tool-card">
-        <h3>Sınıf İçi Etkinlik Sayacı</h3>
-        <p>Okuma, yazma veya kelime alıştırmalarında sessiz geri sayım. Süre bitince telefon hafifçe titrer.</p>
+      <div class="surface-card">
+        <h3>Sınıf İçi Sayaç</h3>
+        <p>Okuma, dinleme veya grup çalışması için sessiz geri sayım.</p>
         <div id="timerDisplay" class="timer-display">05:00</div>
         <div class="timer-presets">
-          <button class="preset-btn" data-sec="120">2 Dk</button>
-          <button class="preset-btn" data-sec="300">5 Dk</button>
-          <button class="preset-btn" data-sec="600">10 Dk</button>
-          <button class="preset-btn" data-sec="900">15 Dk</button>
+          <button class="preset-btn" data-sec="120" type="button">2 dk</button>
+          <button class="preset-btn" data-sec="300" type="button">5 dk</button>
+          <button class="preset-btn" data-sec="600" type="button">10 dk</button>
+          <button class="preset-btn" data-sec="900" type="button">15 dk</button>
         </div>
-        <div class="timer-controls">
-          <button id="timerStartBtn" class="btn-full btn-accent">Başlat</button>
-          <button id="timerResetBtn" class="btn-full btn-secondary">Sıfırla</button>
+        <div class="btn-pair">
+          <button id="timerToggleBtn" class="btn-primary-full" type="button">Başlat</button>
+          <button id="timerResetBtn" class="btn-ghost-full" type="button">Sıfırla</button>
         </div>
       </div>
 
-      <div class="tool-card">
-        <h3>Veri Yedekleme</h3>
-        <p>Tüm notlarınız ve ders programınız yalnızca telefonunuzun hafızasında tutulur. İsterseniz tek tuşla yedek alabilirsiniz.</p>
-        <button id="exportBackupBtn" class="btn-full btn-secondary">Notları ve Programı Yedekle (.JSON)</button>
+      <div class="surface-card">
+        <h3>Yerel Hafıza</h3>
+        <p>Tüm notlarınız ve programınız çevrimdışı olarak cihazınızda güvenle tutulur.</p>
+        <button id="manualSaveBtn" class="btn-ghost-full" style="width:100%;" type="button">Verileri Cihaza Sabitle</button>
       </div>
     </section>
 
   </main>
 
-  <!-- Bottom Composer & Navigation -->
+  <!-- Floating Bottom Dock -->
   <div class="bottom-dock">
     <div class="dock-inner">
-      <div id="composerRow" class="composer-row">
-        <div class="composer-input-wrap">
-          <select id="composerClassSelect" class="composer-class-select" title="Sınıf Seç">
-            <option value="">Genel</option>
+
+      <div id="smartDetectBanner" class="smart-detect-banner">
+        <span id="smartDetectLabel">Otomatik Sınıf: 8-A</span>
+        <button id="dismissDetectBtn" class="smart-detect-dismiss" type="button">Kaldır</button>
+      </div>
+
+      <div id="composerBar" class="composer-bar">
+        <div class="composer-box">
+          <select id="composerClassSelect" class="composer-select" title="Sınıf Seç">
+            <option value="">Oto</option>
           </select>
-          <textarea id="noteInput" rows="1" placeholder="Ders notu yaz veya mikrofona bas..."></textarea>
+          <textarea id="noteInput" rows="1" placeholder="Örn: 8a sayfa 42 ödev verildi..."></textarea>
         </div>
 
-        <button id="micBtn" class="action-circle btn-mic" title="Sesli Not">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <button id="voiceNoteBtn" class="dock-circle-btn btn-voice" type="button" title="Sesli Not">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M12 1a3 3 0 0 0-3 3v8a3 3 0 0 0 6 0V4a3 3 0 0 0-3-3z"/>
             <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
             <line x1="12" y1="19" x2="12" y2="23"/>
@@ -128,8 +133,8 @@
           </svg>
         </button>
 
-        <button id="sendBtn" class="action-circle btn-send" title="Kaydet">
-          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
+        <button id="submitNoteBtn" class="dock-circle-btn btn-submit" type="button" title="Kaydet">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4">
             <line x1="22" y1="2" x2="11" y2="13"/>
             <polygon points="22 2 15 22 11 13 2 9 22 2"/>
           </svg>
@@ -137,93 +142,75 @@
       </div>
 
       <nav class="nav-tabs">
-        <button class="nav-btn active" data-tab="notes">
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <button class="nav-tab-btn active" data-view="notes" type="button">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
             <polyline points="14 2 14 8 20 8"/>
-            <line x1="16" y1="13" x2="8" y2="13"/>
-            <line x1="16" y1="17" x2="8" y2="17"/>
           </svg>
           <span>Notlar</span>
         </button>
 
-        <button class="nav-btn" data-tab="schedule">
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <rect x="3" y="4" width="18" height="18" rx="2" ry="2"/>
-            <line x1="16" y1="2" x2="16" y2="6"/>
-            <line x1="8" y1="2" x2="8" y2="6"/>
+        <button class="nav-tab-btn" data-view="schedule" type="button">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+            <rect x="3" y="4" width="18" height="18" rx="2"/>
+            <line x1="16" y1="2" x2="16" y2="6"/><line x1="8" y1="2" x2="8" y2="6"/>
             <line x1="3" y1="10" x2="21" y2="10"/>
           </svg>
           <span>Program</span>
         </button>
 
-        <button class="nav-btn" data-tab="tools">
-          <svg width="19" height="19" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+        <button class="nav-tab-btn" data-view="tools" type="button">
+          <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
             <circle cx="12" cy="12" r="10"/>
             <polyline points="12 6 12 12 16 14"/>
           </svg>
           <span>Araçlar</span>
         </button>
       </nav>
+
     </div>
   </div>
 
-  <!-- Modal: Manage Classes -->
-  <div id="classModal" class="modal-backdrop">
-    <div class="modal-sheet">
-      <div class="modal-header">
-        <h3>Sınıfları Düzenle</h3>
-        <button class="card-btn close-modal-btn">&times;</button>
+  <!-- Class Management Sheet -->
+  <div id="classesSheet" class="sheet-backdrop">
+    <div class="sheet-panel">
+      <div class="sheet-top">
+        <h3>Sınıf Listesi</h3>
+        <button class="tool-icon-btn close-sheet" type="button">&times;</button>
       </div>
       <form id="addClassForm" class="form-group">
-        <label for="newClassName">Girdiğiniz Sınıfı Ekleyin (Örn: 8-A, 7-C)</label>
+        <label for="newClassInput">Yeni Sınıf Ekle (Örn: 8A, 8-B, 7C)</label>
         <div style="display:flex;gap:8px;">
-          <input type="text" id="newClassName" placeholder="8-A" required />
-          <button type="submit" class="btn-primary-sm" style="background:var(--accent);color:#121314;border:none;padding:0 16px;">Ekle</button>
+          <input type="text" id="newClassInput" placeholder="8A" required />
+          <button type="submit" class="btn-primary-full" style="flex:0 0 auto;padding:0 18px;">Ekle</button>
         </div>
       </form>
-      <div id="savedClassesList" class="saved-classes-list"></div>
+      <div id="managedClassesList" class="chip-cloud"></div>
     </div>
   </div>
 
-  <!-- Modal: Add Lesson to Schedule -->
-  <div id="lessonModal" class="modal-backdrop">
-    <div class="modal-sheet">
-      <div class="modal-header">
+  <!-- Add Lesson Sheet -->
+  <div id="lessonSheet" class="sheet-backdrop">
+    <div class="sheet-panel">
+      <div class="sheet-top">
         <h3>Programa Ders Ekle</h3>
-        <button class="card-btn close-modal-btn">&times;</button>
+        <button class="tool-icon-btn close-sheet" type="button">&times;</button>
       </div>
       <form id="addLessonForm">
         <div class="form-group">
-          <label for="lessonTime">Ders Saati</label>
-          <input type="time" id="lessonTime" required />
+          <label for="lessonTimeInput">Ders Saati</label>
+          <input type="time" id="lessonTimeInput" required />
         </div>
         <div class="form-group">
-          <label for="lessonClass">Sınıf (Örn: 8-A)</label>
-          <input type="text" id="lessonClass" placeholder="8-A" required />
+          <label for="lessonClassInput">Sınıf</label>
+          <input type="text" id="lessonClassInput" placeholder="8A" required />
         </div>
         <div class="form-group">
-          <label for="lessonNote">Not / Derslik (İsteğe Bağlı)</label>
-          <input type="text" id="lessonNote" placeholder="İngilizce • 2. Kat" />
+          <label for="lessonDetailInput">Not / Ders Adı (İsteğe Bağlı)</label>
+          <input type="text" id="lessonDetailInput" placeholder="İngilizce" />
         </div>
-        <button type="submit" class="btn-full btn-accent">Programa Kaydet</button>
+        <button type="submit" class="btn-primary-full" style="width:100%;">Programa Kaydet</button>
       </form>
-    </div>
-  </div>
-
-  <!-- Modal: Manual PWA Install Help -->
-  <div id="installHelpModal" class="modal-backdrop">
-    <div class="modal-sheet">
-      <div class="modal-header">
-        <h3>Telefona Uygulama Olarak Yükle</h3>
-        <button class="card-btn close-modal-btn">&times;</button>
-      </div>
-      <p style="font-size:0.88rem;color:var(--text-secondary);margin-bottom:12px;">
-        <strong>Android (Chrome):</strong> Sağ üstteki <strong>⋮</strong> menüsüne dokunun ve <strong>"Uygulamayı yükle"</strong> veya <strong>"Ana ekrana ekle"</strong> seçeneğini seçin.
-      </p>
-      <p style="font-size:0.88rem;color:var(--text-secondary);">
-        <strong>iPhone (Safari):</strong> Alt ortadaki <strong>Paylaş</strong> simgesine dokunun ve <strong>"Ana Ekrana Ekle"</strong> deyin.
-      </p>
     </div>
   </div>
 

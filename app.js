@@ -1,20 +1,23 @@
-// Kürsü — Yavuz Hoca Saha Asistanı (Pure Vanilla JS, Offline-First PWA)
+// Kürsü v4 Pro — Yavuz Hoca Saha Defteri
 
 const STORAGE_KEYS = {
-  NOTES: 'kursu_notes_v1',
-  CLASSES: 'kursu_classes_v1',
-  SCHEDULE: 'kursu_schedule_v1'
+  NOTES: 'kursu_v4_notes',
+  CLASSES: 'kursu_v4_classes',
+  SCHEDULE: 'kursu_v4_schedule',
+  NOTIFIED: 'kursu_v4_notified'
 };
 
-const DAYS = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma'];
+const WEEK_DAYS = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma'];
 
 let state = {
   notes: JSON.parse(localStorage.getItem(STORAGE_KEYS.NOTES) || '[]'),
   classes: JSON.parse(localStorage.getItem(STORAGE_KEYS.CLASSES) || '[]'),
   schedule: JSON.parse(localStorage.getItem(STORAGE_KEYS.SCHEDULE) || '{"0":[],"1":[],"2":[],"3":[],"4":[]}'),
-  activeClassFilter: 'ALL',
+  notifiedMap: JSON.parse(localStorage.getItem(STORAGE_KEYS.NOTIFIED) || '{}'),
+  activeClass: 'ALL',
+  detectedClass: '',
+  editingNoteId: null,
   searchQuery: '',
-  activeTab: 'notes',
   selectedDay: Math.min(Math.max(new Date().getDay() - 1, 0), 4),
   deferredInstallPrompt: null,
   timerSeconds: 300,
@@ -22,31 +25,38 @@ let state = {
   timerRunning: false
 };
 
-// DOM Elements
-const notesListEl = document.getElementById('notesList');
-const classScrollerEl = document.getElementById('classScroller');
+// DOM References
+const installStrip = document.getElementById('installStrip');
+const installTriggerBtn = document.getElementById('installTriggerBtn');
+const notifChip = document.getElementById('notifChip');
+const micChip = document.getElementById('micChip');
+const classScroller = document.getElementById('classScroller');
+const noteCounter = document.getElementById('noteCounter');
 const composerClassSelect = document.getElementById('composerClassSelect');
+const smartDetectBanner = document.getElementById('smartDetectBanner');
+const smartDetectLabel = document.getElementById('smartDetectLabel');
 const noteInput = document.getElementById('noteInput');
-const sendBtn = document.getElementById('sendBtn');
-const micBtn = document.getElementById('micBtn');
+const submitNoteBtn = document.getElementById('submitNoteBtn');
+const voiceNoteBtn = document.getElementById('voiceNoteBtn');
 const searchInput = document.getElementById('searchInput');
-const installBtn = document.getElementById('installBtn');
-const toastEl = document.getElementById('toast');
+const notesFeed = document.getElementById('notesFeed');
+const toastPill = document.getElementById('toastPill');
 
-// Save Helpers
-function saveData() {
+function saveState() {
   localStorage.setItem(STORAGE_KEYS.NOTES, JSON.stringify(state.notes));
   localStorage.setItem(STORAGE_KEYS.CLASSES, JSON.stringify(state.classes));
   localStorage.setItem(STORAGE_KEYS.SCHEDULE, JSON.stringify(state.schedule));
+  localStorage.setItem(STORAGE_KEYS.NOTIFIED, JSON.stringify(state.notifiedMap));
 }
 
 function showToast(msg) {
-  toastEl.textContent = msg;
-  toastEl.classList.add('show');
-  setTimeout(() => toastEl.classList.remove('show'), 2400);
+  toastPill.textContent = msg;
+  toastPill.classList.add('visible');
+  clearTimeout(toastPill._t);
+  toastPill._t = setTimeout(() => toastPill.classList.remove('visible'), 2200);
 }
 
-// PWA Service Worker & Install Handling
+// Service Worker & PWA Install
 if ('serviceWorker' in navigator) {
   window.addEventListener('load', () => {
     navigator.serviceWorker.register('./sw.js').catch(() => {});
@@ -56,177 +66,244 @@ if ('serviceWorker' in navigator) {
 window.addEventListener('beforeinstallprompt', (e) => {
   e.preventDefault();
   state.deferredInstallPrompt = e;
-  installBtn.style.display = 'inline-flex';
+  installStrip.style.display = 'block';
 });
 
-installBtn.addEventListener('click', async () => {
-  if (state.deferredInstallPrompt) {
-    state.deferredInstallPrompt.prompt();
-    const { outcome } = await state.deferredInstallPrompt.userChoice;
-    if (outcome === 'accepted') {
-      showToast('Kürsü ana ekrana eklendi');
-    }
-    state.deferredInstallPrompt = null;
-  } else {
-    openModal('installHelpModal');
+installTriggerBtn.addEventListener('click', async () => {
+  if (!state.deferredInstallPrompt) return;
+  state.deferredInstallPrompt.prompt();
+  const choice = await state.deferredInstallPrompt.userChoice;
+  if (choice.outcome === 'accepted') {
+    installStrip.style.display = 'none';
+    showToast('Ana ekrana eklendi');
   }
+  state.deferredInstallPrompt = null;
 });
+
+window.addEventListener('appinstalled', () => {
+  installStrip.style.display = 'none';
+});
+
+// Permissions
+function updatePermissionIndicators() {
+  if ('Notification' in window && Notification.permission === 'granted') {
+    notifChip.classList.add('active');
+    notifChip.querySelector('.label').textContent = 'Bildirim Açık';
+  } else {
+    notifChip.classList.remove('active');
+    notifChip.querySelector('.label').textContent = 'Bildirim';
+  }
+
+  if (navigator.permissions && navigator.permissions.query) {
+    navigator.permissions.query({ name: 'microphone' }).then(res => {
+      if (res.state === 'granted') {
+        micChip.classList.add('active');
+        micChip.querySelector('.label').textContent = 'Mikrofon Açık';
+      } else {
+        micChip.classList.remove('active');
+        micChip.querySelector('.label').textContent = 'Mikrofon';
+      }
+    }).catch(() => {});
+  }
+}
+
+async function askNotificationPermission(silent = false) {
+  if (!('Notification' in window)) return;
+  if (Notification.permission === 'default') {
+    const res = await Notification.requestPermission();
+    updatePermissionIndicators();
+    if (!silent) showToast(res === 'granted' ? 'Bildirim izni verildi' : 'Bildirim izni reddedildi');
+  } else {
+    updatePermissionIndicators();
+    if (!silent && Notification.permission === 'granted') showToast('Bildirimler zaten aktif');
+  }
+}
+
+async function askMicrophonePermission(silent = false) {
+  if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) return;
+  try {
+    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+    stream.getTracks().forEach(t => t.stop());
+    updatePermissionIndicators();
+    if (!silent) showToast('Mikrofon izni verildi');
+  } catch {
+    updatePermissionIndicators();
+    if (!silent) showToast('Mikrofon erişimi engellendi');
+  }
+}
+
+notifChip.addEventListener('click', () => askNotificationPermission(false));
+micChip.addEventListener('click', () => askMicrophonePermission(false));
 
 // Navigation Tabs
-document.querySelectorAll('.nav-btn').forEach(btn => {
+document.querySelectorAll('.nav-tab-btn').forEach(btn => {
   btn.addEventListener('click', () => {
-    const target = btn.dataset.tab;
-    state.activeTab = target;
-    document.querySelectorAll('.nav-btn').forEach(b => b.classList.remove('active'));
+    const target = btn.dataset.view;
+    document.querySelectorAll('.nav-tab-btn').forEach(b => b.classList.remove('active'));
     btn.classList.add('active');
     document.querySelectorAll('.view-section').forEach(sec => sec.classList.remove('active'));
     document.getElementById(`view-${target}`).classList.add('active');
 
-    // Show composer only on notes view
-    document.getElementById('composerRow').style.display = target === 'notes' ? 'flex' : 'none';
+    const composerBar = document.getElementById('composerBar');
+    composerBar.style.display = target === 'notes' ? 'flex' : 'none';
+    if (target !== 'notes') smartDetectBanner.classList.remove('visible');
   });
 });
 
-// Class Management (No pre-made dummy classes; teacher adds their own)
+// Class Normalization & Auto-Detection
+function normalizeClass(raw) {
+  const cleaned = raw.trim().toUpperCase().replace(/\s+/g, '');
+  const match = cleaned.match(/^(\d{1,2})[-]?([A-ZÇĞİÖŞÜ])$/);
+  if (match) return `${match[1]}-${match[2]}`;
+  return raw.trim().toUpperCase();
+}
+
+function detectClassInText(text) {
+  for (const cls of state.classes) {
+    const compact = cls.replace('-', '');
+    const rx1 = new RegExp(`(^|\s)${cls.replace('-', '[-\s]?')}(\s|$|[.,!?])`, 'i');
+    const rx2 = new RegExp(`(^|\s)${compact}(\s|$|[.,!?])`, 'i');
+    if (rx1.test(text) || rx2.test(text)) return cls;
+  }
+  const autoMatch = text.match(/(?:^|\s)(\d{1,2})\s*-?\s*([a-zA-ZçğıöşüÇĞİÖŞÜ])(?=\s|$|[.,!?])/);
+  if (autoMatch) {
+    return `${autoMatch[1]}-${autoMatch[2].toUpperCase()}`;
+  }
+  return '';
+}
+
+function refreshDetectedBanner() {
+  const found = detectClassInText(noteInput.value);
+  state.detectedClass = found;
+  if (found && !composerClassSelect.value) {
+    smartDetectLabel.textContent = `Otomatik Sınıf: ${found}`;
+    smartDetectBanner.classList.add('visible');
+  } else {
+    smartDetectBanner.classList.remove('visible');
+  }
+}
+
+document.getElementById('dismissDetectBtn').addEventListener('click', () => {
+  state.detectedClass = '';
+  smartDetectBanner.classList.remove('visible');
+});
+
+noteInput.addEventListener('input', () => {
+  noteInput.style.height = 'auto';
+  noteInput.style.height = Math.min(noteInput.scrollHeight, 88) + 'px';
+  refreshDetectedBanner();
+});
+
+// Render Classes
 function renderClasses() {
-  // Top filter bar
-  let chipsHTML = `
-    <button class="class-chip ${state.activeClassFilter === 'ALL' ? 'active' : ''}" data-class="ALL">
-      Tümü
-    </button>
-  `;
-
+  let html = `<button class="pill-tab ${state.activeClass === 'ALL' ? 'active' : ''}" data-cls="ALL">Tümü</button>`;
   state.classes.forEach(cls => {
-    chipsHTML += `
-      <button class="class-chip ${state.activeClassFilter === cls ? 'active' : ''}" data-class="${escapeHtml(cls)}">
-        ${escapeHtml(cls)}
-      </button>
-    `;
+    html += `<button class="pill-tab ${state.activeClass === cls ? 'active' : ''}" data-cls="${escapeHtml(cls)}">${escapeHtml(cls)}</button>`;
   });
+  html += `<button class="pill-tab pill-tab-add" id="openClassesSheetBtn">+ Sınıf</button>`;
+  classScroller.innerHTML = html;
 
-  chipsHTML += `
-    <button class="class-chip class-chip-add" id="openAddClassBtn">
-      + Sınıf Ekle
-    </button>
-  `;
-
-  classScrollerEl.innerHTML = chipsHTML;
-
-  // Bind filter clicks
-  classScrollerEl.querySelectorAll('.class-chip[data-class]').forEach(chip => {
-    chip.addEventListener('click', () => {
-      state.activeClassFilter = chip.dataset.class;
-      if (state.activeClassFilter !== 'ALL') {
-        composerClassSelect.value = state.activeClassFilter;
-      } else {
-        composerClassSelect.value = '';
-      }
+  classScroller.querySelectorAll('.pill-tab[data-cls]').forEach(btn => {
+    btn.addEventListener('click', () => {
+      state.activeClass = btn.dataset.cls;
+      composerClassSelect.value = state.activeClass !== 'ALL' ? state.activeClass : '';
       renderClasses();
       renderNotes();
     });
   });
 
-  document.getElementById('openAddClassBtn').addEventListener('click', () => {
-    renderSavedClassesModal();
-    openModal('classModal');
+  document.getElementById('openClassesSheetBtn').addEventListener('click', () => {
+    renderManagedClasses();
+    openSheet('classesSheet');
   });
 
-  // Update composer dropdown
-  const currentVal = composerClassSelect.value;
-  composerClassSelect.innerHTML = `<option value="">Genel</option>` +
+  const prevVal = composerClassSelect.value;
+  composerClassSelect.innerHTML = `<option value="">Oto</option>` +
     state.classes.map(c => `<option value="${escapeHtml(c)}">${escapeHtml(c)}</option>`).join('');
-  if (state.classes.includes(currentVal)) {
-    composerClassSelect.value = currentVal;
-  } else if (state.activeClassFilter !== 'ALL') {
-    composerClassSelect.value = state.activeClassFilter;
+
+  if (state.classes.includes(prevVal)) {
+    composerClassSelect.value = prevVal;
+  } else if (state.activeClass !== 'ALL') {
+    composerClassSelect.value = state.activeClass;
   }
 }
 
-function renderSavedClassesModal() {
-  const container = document.getElementById('savedClassesList');
+function renderManagedClasses() {
+  const container = document.getElementById('managedClassesList');
   if (state.classes.length === 0) {
-    container.innerHTML = '<span style="font-size:0.8rem;color:var(--text-muted)">Henüz sınıf eklenmedi.</span>';
+    container.innerHTML = `<span style="font-size:0.78rem;color:var(--text-muted)">Henüz sınıf eklenmedi. Not yazarken "8a" yazarsanız otomatik oluşur.</span>`;
     return;
   }
-  container.innerHTML = state.classes.map(cls => `
-    <span class="saved-class-pill">
-      ${escapeHtml(cls)}
-      <button type="button" onclick="removeClass('${escapeHtml(cls)}')">&times;</button>
+  container.innerHTML = state.classes.map(c => `
+    <span class="managed-chip">
+      ${escapeHtml(c)}
+      <button type="button" onclick="removeClass('${escapeHtml(c)}')">&times;</button>
     </span>
   `).join('');
 }
 
 window.removeClass = function(cls) {
   state.classes = state.classes.filter(c => c !== cls);
-  if (state.activeClassFilter === cls) state.activeClassFilter = 'ALL';
-  saveData();
+  if (state.activeClass === cls) state.activeClass = 'ALL';
+  saveState();
   renderClasses();
-  renderSavedClassesModal();
+  renderManagedClasses();
   renderNotes();
 };
 
 document.getElementById('addClassForm').addEventListener('submit', (e) => {
   e.preventDefault();
-  const input = document.getElementById('newClassName');
-  const val = input.value.trim().toUpperCase();
-  if (!val) return;
-  if (!state.classes.includes(val)) {
-    state.classes.push(val);
-    saveData();
+  const inp = document.getElementById('newClassInput');
+  const norm = normalizeClass(inp.value);
+  if (!norm) return;
+  if (!state.classes.includes(norm)) {
+    state.classes.push(norm);
+    saveState();
     renderClasses();
-    renderSavedClassesModal();
-    showToast(`${val} eklendi`);
+    renderManagedClasses();
+    showToast(`${norm} eklendi`);
   }
-  input.value = '';
+  inp.value = '';
 });
 
-// Notes Logic (No gimmicky auto-tags, clean & direct)
-function detectClassInText(text) {
-  for (const cls of state.classes) {
-    const escaped = cls.replace(/[-\/\\^$*+?.()|[\]{}]/g, '\\$&');
-    const regex = new RegExp(`(^|\\s)${escaped}(\\s|$|[.,!?])`, 'i');
-    if (regex.test(text)) return cls;
-  }
-  return null;
-}
-
-function addNote() {
+// Create Note
+function createNote() {
   const raw = noteInput.value.trim();
   if (!raw) return;
 
-  let chosenClass = composerClassSelect.value;
-  if (!chosenClass) {
-    const matched = detectClassInText(raw);
-    if (matched) chosenClass = matched;
+  let tag = composerClassSelect.value || state.detectedClass || detectClassInText(raw) || '';
+  if (tag) {
+    tag = normalizeClass(tag);
+    if (!state.classes.includes(tag)) {
+      state.classes.push(tag);
+      renderClasses();
+    }
   }
 
-  const newNote = {
+  state.notes.unshift({
     id: Date.now().toString(),
     text: raw,
-    className: chosenClass || '',
+    classTag: tag,
     createdAt: new Date().toISOString(),
+    updatedAt: null,
     pinned: false,
-    completed: false
-  };
+    done: false
+  });
 
-  state.notes.unshift(newNote);
-  saveData();
+  saveState();
   noteInput.value = '';
   noteInput.style.height = 'auto';
+  state.detectedClass = '';
+  smartDetectBanner.classList.remove('visible');
   renderNotes();
 }
 
-sendBtn.addEventListener('click', addNote);
+submitNoteBtn.addEventListener('click', createNote);
 noteInput.addEventListener('keydown', (e) => {
   if (e.key === 'Enter' && !e.shiftKey) {
     e.preventDefault();
-    addNote();
+    createNote();
   }
-});
-
-noteInput.addEventListener('input', () => {
-  noteInput.style.height = 'auto';
-  noteInput.style.height = Math.min(noteInput.scrollHeight, 88) + 'px';
 });
 
 searchInput.addEventListener('input', (e) => {
@@ -234,195 +311,273 @@ searchInput.addEventListener('input', (e) => {
   renderNotes();
 });
 
-function formatTime(iso) {
+function formatTimestamp(iso) {
   const d = new Date(iso);
   const now = new Date();
-  const isToday = d.toDateString() === now.toDateString();
   const timeStr = d.toLocaleTimeString('tr-TR', { hour: '2-digit', minute: '2-digit' });
-  if (isToday) return `Bugün ${timeStr}`;
-  return d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' }) + ` • ${timeStr}`;
+  if (d.toDateString() === now.toDateString()) return `Bugün ${timeStr}`;
+  return `${d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' })} • ${timeStr}`;
 }
 
+// Render Notes + Inline Pencil Edit
 function renderNotes() {
-  let filtered = state.notes.filter(n => {
-    const matchesClass = state.activeClassFilter === 'ALL' || n.className === state.activeClassFilter;
-    const matchesQuery = !state.searchQuery ||
-      n.text.toLowerCase().includes(state.searchQuery) ||
-      (n.className && n.className.toLowerCase().includes(state.searchQuery));
-    return matchesClass && matchesQuery;
-  });
+  const filtered = state.notes
+    .filter(n => {
+      const matchClass = state.activeClass === 'ALL' || n.classTag === state.activeClass;
+      const matchQuery = !state.searchQuery ||
+        n.text.toLowerCase().includes(state.searchQuery) ||
+        (n.classTag && n.classTag.toLowerCase().includes(state.searchQuery));
+      return matchClass && matchQuery;
+    })
+    .sort((a, b) => (a.pinned === b.pinned ? Number(b.id) - Number(a.id) : a.pinned ? -1 : 1));
 
-  // Sort: Pinned first, then newest
-  filtered.sort((a, b) => {
-    if (a.pinned !== b.pinned) return a.pinned ? -1 : 1;
-    return Number(b.id) - Number(a.id);
-  });
+  noteCounter.textContent = `${filtered.length} kayıt`;
 
   if (filtered.length === 0) {
-    notesListEl.innerHTML = `
+    notesFeed.innerHTML = `
       <div class="empty-state">
         <div class="empty-state-icon">
-          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <path d="M12 20h9"/><path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8">
+            <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/>
+            <polyline points="14 2 14 8 20 8"/>
           </svg>
         </div>
-        <h3>${state.activeClassFilter === 'ALL' ? 'Saha defteri hazır' : state.activeClassFilter + ' için kayıt yok'}</h3>
-        <p>Aşağıdan sesli veya yazılı olarak anında not bırakabilirsiniz.</p>
+        <h3>${state.activeClass === 'ALL' ? 'Henüz not bulunmuyor' : state.activeClass + ' sınıfı için not yok'}</h3>
+        <p>Alttaki alandan hızlıca yazın veya mikrofona dokunup sesli not bırakın.</p>
       </div>
     `;
     return;
   }
 
-  notesListEl.innerHTML = filtered.map(note => `
-    <article class="note-card ${note.pinned ? 'pinned' : ''} ${note.completed ? 'completed' : ''}">
-      <div class="note-meta">
-        <div class="note-meta-left">
-          ${note.className ? `<span class="note-class-tag">${escapeHtml(note.className)}</span>` : ''}
-          <span class="note-time">${formatTime(note.createdAt)}</span>
+  notesFeed.innerHTML = filtered.map(n => {
+    const isEditing = state.editingNoteId === n.id;
+
+    return `
+      <article class="note-card ${n.pinned ? 'pinned' : ''} ${n.done ? 'done' : ''} ${isEditing ? 'editing' : ''}">
+        <div class="note-meta-row">
+          <div class="note-badges">
+            ${n.classTag ? `<span class="badge-class">${escapeHtml(n.classTag)}</span>` : ''}
+            <span class="badge-time">${formatTimestamp(n.createdAt)}</span>
+            ${n.updatedAt ? `<span class="badge-edited">düzenlendi</span>` : ''}
+          </div>
+          <div class="card-toolbar">
+            <button class="tool-icon-btn ${isEditing ? 'is-edit-active' : ''}" onclick="startNoteEdit('${n.id}')" title="Düzenle">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <path d="M12 20h9"/>
+                <path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4L16.5 3.5z"/>
+              </svg>
+            </button>
+            <button class="tool-icon-btn ${n.pinned ? 'is-pinned' : ''}" onclick="togglePin('${n.id}')" title="Sabitle">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="${n.pinned ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2">
+                <path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
+              </svg>
+            </button>
+            <button class="tool-icon-btn ${n.done ? 'is-done' : ''}" onclick="toggleDone('${n.id}')" title="Tamamlandı">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.3">
+                <polyline points="20 6 9 17 4 12"/>
+              </svg>
+            </button>
+            <button class="tool-icon-btn btn-delete" onclick="deleteNote('${n.id}')" title="Sil">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+              </svg>
+            </button>
+          </div>
         </div>
-        <div class="note-actions">
-          <button class="card-btn ${note.pinned ? 'pin-active' : ''}" title="Sabitle" onclick="togglePin('${note.id}')">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="${note.pinned ? 'currentColor' : 'none'}" stroke="currentColor" stroke-width="2">
-              <path d="M12 17v5"/><path d="M9 10.76a2 2 0 0 1-1.11 1.79l-1.78.9A2 2 0 0 0 5 15.24V16a1 1 0 0 0 1 1h12a1 1 0 0 0 1-1v-.76a2 2 0 0 0-1.11-1.79l-1.78-.9A2 2 0 0 1 15 10.76V7a1 1 0 0 1 1-1 2 2 0 0 0 0-4H8a2 2 0 0 0 0 4 1 1 0 0 1 1 1z"/>
-            </svg>
-          </button>
-          <button class="card-btn ${note.completed ? 'check-active' : ''}" title="Tamamlandı" onclick="toggleComplete('${note.id}')">
-            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2">
-              <polyline points="20 6 9 17 4 12"/>
-            </svg>
-          </button>
-          <button class="card-btn" title="Sil" onclick="deleteNote('${note.id}')">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-              <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
-            </svg>
-          </button>
-        </div>
-      </div>
-      <div class="note-text">${escapeHtml(note.text)}</div>
-    </article>
-  `).join('');
+
+        ${isEditing ? `
+          <div class="inline-edit-wrap">
+            <textarea id="editArea-${n.id}" class="inline-edit-textarea" onkeydown="handleEditKeydown(event, '${n.id}')">${escapeHtml(n.text)}</textarea>
+            <div class="inline-edit-controls">
+              <input type="text" id="editClass-${n.id}" class="inline-class-input" value="${escapeHtml(n.classTag || '')}" placeholder="Sınıf (8A)" />
+              <div class="inline-edit-btns">
+                <button type="button" class="btn-edit-cancel" onclick="cancelNoteEdit()">Vazgeç</button>
+                <button type="button" class="btn-edit-save" onclick="commitNoteEdit('${n.id}')">Kaydet</button>
+              </div>
+            </div>
+          </div>
+        ` : `
+          <div class="note-text">${escapeHtml(n.text)}</div>
+        `}
+      </article>
+    `;
+  }).join('');
+
+  if (state.editingNoteId) {
+    const activeArea = document.getElementById(`editArea-${state.editingNoteId}`);
+    if (activeArea) {
+      activeArea.focus();
+      activeArea.setSelectionRange(activeArea.value.length, activeArea.value.length);
+    }
+  }
 }
 
+window.startNoteEdit = function(id) {
+  if (state.editingNoteId === id) {
+    state.editingNoteId = null;
+  } else {
+    state.editingNoteId = id;
+  }
+  renderNotes();
+};
+
+window.cancelNoteEdit = function() {
+  state.editingNoteId = null;
+  renderNotes();
+};
+
+window.commitNoteEdit = function(id) {
+  const area = document.getElementById(`editArea-${id}`);
+  const clsInp = document.getElementById(`editClass-${id}`);
+  if (!area) return;
+
+  const updatedText = area.value.trim();
+  if (!updatedText) {
+    showToast('Not metni boş bırakılamaz');
+    return;
+  }
+
+  const rawCls = clsInp ? clsInp.value.trim() : '';
+  const updatedClass = rawCls ? normalizeClass(rawCls) : '';
+
+  if (updatedClass && !state.classes.includes(updatedClass)) {
+    state.classes.push(updatedClass);
+    renderClasses();
+  }
+
+  const target = state.notes.find(x => x.id === id);
+  if (target) {
+    target.text = updatedText;
+    target.classTag = updatedClass;
+    target.updatedAt = new Date().toISOString();
+  }
+
+  state.editingNoteId = null;
+  saveState();
+  renderNotes();
+  showToast('Not güncellendi');
+};
+
+window.handleEditKeydown = function(e, id) {
+  if (e.key === 'Enter' && !e.shiftKey) {
+    e.preventDefault();
+    commitNoteEdit(id);
+  } else if (e.key === 'Escape') {
+    cancelNoteEdit();
+  }
+};
+
 window.togglePin = function(id) {
-  const note = state.notes.find(n => n.id === id);
-  if (note) {
-    note.pinned = !note.pinned;
-    saveData();
+  const item = state.notes.find(x => x.id === id);
+  if (item) {
+    item.pinned = !item.pinned;
+    saveState();
     renderNotes();
   }
 };
 
-window.toggleComplete = function(id) {
-  const note = state.notes.find(n => n.id === id);
-  if (note) {
-    note.completed = !note.completed;
-    saveData();
+window.toggleDone = function(id) {
+  const item = state.notes.find(x => x.id === id);
+  if (item) {
+    item.done = !item.done;
+    saveState();
     renderNotes();
   }
 };
 
 window.deleteNote = function(id) {
-  state.notes = state.notes.filter(n => n.id !== id);
-  saveData();
+  if (state.editingNoteId === id) state.editingNoteId = null;
+  state.notes = state.notes.filter(x => x.id !== id);
+  saveState();
   renderNotes();
-  showToast('Kayıt silindi');
+  showToast('Not silindi');
 };
 
-// Voice Recognition (Turkish Web Speech API)
-const SpeechRecognition = window.SpeechRecognition || window.webkitSpeechRecognition;
+// Voice Recognition
+const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition;
 let recognition = null;
 let isRecording = false;
 
-if (SpeechRecognition) {
-  recognition = new SpeechRecognition();
+if (SpeechRec) {
+  recognition = new SpeechRec();
   recognition.lang = 'tr-TR';
   recognition.continuous = false;
   recognition.interimResults = true;
 
   let baseText = '';
-
   recognition.onstart = () => {
     isRecording = true;
     baseText = noteInput.value ? noteInput.value + ' ' : '';
-    micBtn.classList.add('recording');
+    voiceNoteBtn.classList.add('recording');
     showToast('Dinleniyor...');
   };
 
-  recognition.onresult = (event) => {
+  recognition.onresult = (e) => {
     let transcript = '';
-    for (let i = event.resultIndex; i < event.results.length; i++) {
-      transcript += event.results[i][0].transcript;
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      transcript += e.results[i][0].transcript;
     }
     noteInput.value = baseText + transcript;
     noteInput.style.height = 'auto';
     noteInput.style.height = Math.min(noteInput.scrollHeight, 88) + 'px';
+    refreshDetectedBanner();
   };
 
   recognition.onerror = () => {
     isRecording = false;
-    micBtn.classList.remove('recording');
-    showToast('Ses algılanamadı');
+    voiceNoteBtn.classList.remove('recording');
   };
 
   recognition.onend = () => {
     isRecording = false;
-    micBtn.classList.remove('recording');
+    voiceNoteBtn.classList.remove('recording');
   };
 
-  micBtn.addEventListener('click', () => {
-    if (isRecording) {
-      recognition.stop();
-    } else {
-      recognition.start();
-    }
+  voiceNoteBtn.addEventListener('click', async () => {
+    await askMicrophonePermission(true);
+    if (isRecording) recognition.stop();
+    else recognition.start();
   });
 } else {
-  micBtn.addEventListener('click', () => {
-    showToast('Bu tarayıcı sesli girişi desteklemiyor');
-  });
+  voiceNoteBtn.addEventListener('click', () => showToast('Tarayıcı sesli girişi desteklemiyor'));
 }
 
-// Schedule Management
+// Weekly Schedule
 function renderSchedule() {
-  const dayTabsEl = document.getElementById('dayTabs');
-  dayTabsEl.innerHTML = DAYS.map((day, idx) => `
-    <button class="day-tab ${state.selectedDay === idx ? 'active' : ''}" onclick="selectDay(${idx})">
-      ${day.slice(0, 3)}
-    </button>
+  document.getElementById('segmentedDays').innerHTML = WEEK_DAYS.map((day, idx) => `
+    <button class="seg-day-btn ${state.selectedDay === idx ? 'active' : ''}" onclick="selectDay(${idx})">${day.slice(0, 3)}</button>
   `).join('');
 
-  document.getElementById('selectedDayTitle').textContent = `${DAYS[state.selectedDay]} Programı`;
-
+  document.getElementById('dayTitle').textContent = `${WEEK_DAYS[state.selectedDay]} Programı`;
   const lessons = (state.schedule[state.selectedDay] || []).sort((a, b) => a.time.localeCompare(b.time));
-  const listEl = document.getElementById('scheduleList');
+  const listEl = document.getElementById('lessonsStack');
 
   if (lessons.length === 0) {
     listEl.innerHTML = `
-      <div class="empty-state" style="padding:32px 16px;">
-        <h3>${DAYS[state.selectedDay]} için ders eklenmemiş</h3>
-        <p>"+ Ders Ekle" butonuyla saat ve sınıf ekleyebilirsiniz.</p>
+      <div class="empty-state" style="padding:36px 16px;">
+        <h3>Ders kaydı yok</h3>
+        <p>"+ Ders Ekle" butonundan saat ve sınıf bilgisi girebilirsiniz.</p>
       </div>
     `;
-  } else {
-    listEl.innerHTML = lessons.map(item => `
-      <div class="lesson-card">
-        <div class="lesson-left">
-          <div class="lesson-time">${escapeHtml(item.time)}</div>
-          <div class="lesson-details">
-            <h4>${escapeHtml(item.className)}</h4>
-            <span>${escapeHtml(item.note || 'İngilizce Dersi')}</span>
-          </div>
-        </div>
-        <button class="card-btn" onclick="deleteLesson('${item.id}')" title="Sil">
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-            <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
-          </svg>
-        </button>
-      </div>
-    `).join('');
+    return;
   }
 
-  updateNextClassBanner();
+  listEl.innerHTML = lessons.map(l => `
+    <div class="lesson-card">
+      <div class="lesson-left">
+        <span class="lesson-time-pill">${escapeHtml(l.time)}</span>
+        <div>
+          <div class="lesson-class-name">${escapeHtml(l.className)}</div>
+          <div class="lesson-desc">${escapeHtml(l.detail || 'Ders')}</div>
+        </div>
+      </div>
+      <button class="tool-icon-btn btn-delete" onclick="deleteLesson('${l.id}')" title="Sil">
+        <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+          <polyline points="3 6 5 6 21 6"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/>
+        </svg>
+      </button>
+    </div>
+  `).join('');
 }
 
 window.selectDay = function(idx) {
@@ -430,77 +585,80 @@ window.selectDay = function(idx) {
   renderSchedule();
 };
 
-document.getElementById('openAddLessonBtn').addEventListener('click', () => {
-  openModal('lessonModal');
+document.getElementById('openLessonSheetBtn').addEventListener('click', () => {
+  askNotificationPermission(true);
+  openSheet('lessonSheet');
 });
 
 document.getElementById('addLessonForm').addEventListener('submit', (e) => {
   e.preventDefault();
-  const time = document.getElementById('lessonTime').value;
-  const className = document.getElementById('lessonClass').value.trim().toUpperCase();
-  const note = document.getElementById('lessonNote').value.trim();
-
-  if (!time || !className) return;
+  const time = document.getElementById('lessonTimeInput').value;
+  const cls = normalizeClass(document.getElementById('lessonClassInput').value);
+  const detail = document.getElementById('lessonDetailInput').value.trim();
+  if (!time || !cls) return;
 
   if (!state.schedule[state.selectedDay]) state.schedule[state.selectedDay] = [];
   state.schedule[state.selectedDay].push({
     id: Date.now().toString(),
     time,
-    className,
-    note
+    className: cls,
+    detail
   });
 
-  // Also offer class in quick filter automatically if not present
-  if (!state.classes.includes(className)) {
-    state.classes.push(className);
+  if (!state.classes.includes(cls)) {
+    state.classes.push(cls);
     renderClasses();
   }
 
-  saveData();
+  saveState();
   renderSchedule();
-  closeModals();
+  closeSheets();
   e.target.reset();
-  showToast('Ders programa eklendi');
+  showToast(`${time} — ${cls} eklendi`);
 });
 
 window.deleteLesson = function(id) {
-  state.schedule[state.selectedDay] = state.schedule[state.selectedDay].filter(l => l.id !== id);
-  saveData();
+  state.schedule[state.selectedDay] = state.schedule[state.selectedDay].filter(x => x.id !== id);
+  saveState();
   renderSchedule();
-  showToast('Ders kaldırıldı');
 };
 
-function updateNextClassBanner() {
-  const banner = document.getElementById('nextClassBanner');
-  const textEl = document.getElementById('nextClassText');
-  const todayIdx = new Date().getDay() - 1;
-
-  if (todayIdx < 0 || todayIdx > 4) {
-    banner.style.display = 'none';
-    return;
-  }
-
-  const lessons = (state.schedule[todayIdx] || []).sort((a, b) => a.time.localeCompare(b.time));
-  if (lessons.length === 0) {
-    banner.style.display = 'none';
-    return;
-  }
-
+// Local Lesson Notifications
+function checkUpcomingLessons() {
   const now = new Date();
-  const nowStr = `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
-  const next = lessons.find(l => l.time >= nowStr);
+  const dayIdx = now.getDay() - 1;
+  if (dayIdx < 0 || dayIdx > 4) return;
 
-  banner.style.display = 'flex';
-  if (next) {
-    textEl.innerHTML = `Sıradaki Ders: <span class="next-class-badge">${escapeHtml(next.time)} — ${escapeHtml(next.className)}</span>`;
-  } else {
-    textEl.innerHTML = `Bugünkü ders programı tamamlandı`;
-  }
+  const hh = String(now.getHours()).padStart(2, '0');
+  const mm = String(now.getMinutes()).padStart(2, '0');
+  const nowHM = `${hh}:${mm}`;
+  const dateKey = now.toISOString().slice(0, 10);
+
+  const lessons = state.schedule[dayIdx] || [];
+  lessons.forEach(lesson => {
+    const key = `${dateKey}_${lesson.id}_${lesson.time}`;
+    if (lesson.time === nowHM && !state.notifiedMap[key]) {
+      state.notifiedMap[key] = true;
+      saveState();
+      showToast(`Ders Vakti: ${lesson.time} — ${lesson.className}`);
+      if (navigator.vibrate) navigator.vibrate([200, 100, 200]);
+
+      if ('Notification' in window && Notification.permission === 'granted') {
+        try {
+          new Notification(`Ders Vakti: ${lesson.className}`, {
+            body: `${lesson.time} — ${lesson.detail || 'Sınıfınıza geçiş saati'}`,
+            icon: './icon.svg',
+            tag: key
+          });
+        } catch {}
+      }
+    }
+  });
 }
 
-// Class Activity Timer (Practical, non-gimmicky)
+// Classroom Timer
 const timerDisplay = document.getElementById('timerDisplay');
-const timerStartBtn = document.getElementById('timerStartBtn');
+const timerToggleBtn = document.getElementById('timerToggleBtn');
 const timerResetBtn = document.getElementById('timerResetBtn');
 
 function updateTimerDisplay() {
@@ -513,29 +671,29 @@ document.querySelectorAll('.preset-btn').forEach(btn => {
   btn.addEventListener('click', () => {
     clearInterval(state.timerInterval);
     state.timerRunning = false;
-    timerStartBtn.textContent = 'Başlat';
-    state.timerSeconds = parseInt(btn.dataset.sec, 10);
+    timerToggleBtn.textContent = 'Başlat';
+    state.timerSeconds = Number(btn.dataset.sec);
     updateTimerDisplay();
   });
 });
 
-timerStartBtn.addEventListener('click', () => {
+timerToggleBtn.addEventListener('click', () => {
   if (state.timerRunning) {
     clearInterval(state.timerInterval);
     state.timerRunning = false;
-    timerStartBtn.textContent = 'Devam Et';
+    timerToggleBtn.textContent = 'Devam Et';
   } else {
     if (state.timerSeconds <= 0) state.timerSeconds = 300;
     state.timerRunning = true;
-    timerStartBtn.textContent = 'Duraklat';
+    timerToggleBtn.textContent = 'Duraklat';
     state.timerInterval = setInterval(() => {
       state.timerSeconds--;
       updateTimerDisplay();
       if (state.timerSeconds <= 0) {
         clearInterval(state.timerInterval);
         state.timerRunning = false;
-        timerStartBtn.textContent = 'Başlat';
-        if (navigator.vibrate) navigator.vibrate([250, 100, 250]);
+        timerToggleBtn.textContent = 'Başlat';
+        if (navigator.vibrate) navigator.vibrate([300, 120, 300]);
         showToast('Süre doldu');
       }
     }, 1000);
@@ -546,44 +704,26 @@ timerResetBtn.addEventListener('click', () => {
   clearInterval(state.timerInterval);
   state.timerRunning = false;
   state.timerSeconds = 300;
-  timerStartBtn.textContent = 'Başlat';
+  timerToggleBtn.textContent = 'Başlat';
   updateTimerDisplay();
 });
 
-// Backup / Export JSON
-document.getElementById('exportBackupBtn').addEventListener('click', () => {
-  const blob = new Blob([JSON.stringify({
-    notes: state.notes,
-    classes: state.classes,
-    schedule: state.schedule
-  }, null, 2)], { type: 'application/json' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = `kursu-yedek-${new Date().toISOString().slice(0,10)}.json`;
-  a.click();
-  URL.revokeObjectURL(url);
-  showToast('Yedek dosyası indirildi');
+document.getElementById('manualSaveBtn').addEventListener('click', () => {
+  saveState();
+  showToast(`Cihaza kaydedildi (${state.notes.length} not)`);
 });
 
-// Modals
-function openModal(id) {
+// Sheet Modal Helpers
+function openSheet(id) {
   document.getElementById(id).classList.add('open');
 }
-
-function closeModals() {
-  document.querySelectorAll('.modal-backdrop').forEach(m => m.classList.remove('open'));
+function closeSheets() {
+  document.querySelectorAll('.sheet-backdrop').forEach(el => el.classList.remove('open'));
 }
-
-document.querySelectorAll('.modal-backdrop').forEach(backdrop => {
-  backdrop.addEventListener('click', (e) => {
-    if (e.target === backdrop) closeModals();
-  });
+document.querySelectorAll('.sheet-backdrop').forEach(el => {
+  el.addEventListener('click', (e) => { if (e.target === el) closeSheets(); });
 });
-
-document.querySelectorAll('.close-modal-btn').forEach(btn => {
-  btn.addEventListener('click', closeModals);
-});
+document.querySelectorAll('.close-sheet').forEach(btn => btn.addEventListener('click', closeSheets));
 
 function escapeHtml(str) {
   return String(str)
@@ -594,8 +734,10 @@ function escapeHtml(str) {
 }
 
 // Init
+updatePermissionIndicators();
 renderClasses();
 renderNotes();
 renderSchedule();
 updateTimerDisplay();
-setInterval(updateNextClassBanner, 60000);
+checkUpcomingLessons();
+setInterval(checkUpcomingLessons, 15000);

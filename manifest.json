@@ -1,11 +1,11 @@
 {
-  "name": "Kürsü — Yavuz Hoca Saha Asistanı",
+  "name": "Kürsü — Yavuz Hoca",
   "short_name": "Kürsü",
-  "description": "Sınıflar arası gezen öğretmenler için sade, hızlı ve akıllı saha defteri & ders programı.",
+  "description": "Öğretmenler için saha notları, akıllı sınıf algılama ve ders programı.",
   "start_url": "./index.html",
   "display": "standalone",
-  "background_color": "#121314",
-  "theme_color": "#121314",
+  "background_color": "#090B0E",
+  "theme_color": "#090B0E",
   "orientation": "portrait",
   "icons": [
     {
