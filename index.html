@@ -12,8 +12,9 @@
 </head>
 <body>
 
-  <!-- Animated Ambient Neon Orbs (pointer-events: none) -->
+  <!-- Animated Cyber Grid + Neon Orbs (pointer-events: none) -->
   <div class="ambient-bg" aria-hidden="true">
+    <div class="cyber-grid"></div>
     <div class="orb orb-1"></div>
     <div class="orb orb-2"></div>
     <div class="orb orb-3"></div>
@@ -144,7 +145,7 @@
     <div class="dock-inner">
 
       <div id="smartDetectBanner" class="smart-detect-banner">
-        <span id="smartDetectLabel">Otomatik Sınıf Etiketi: 8-A</span>
+        <span id="smartDetectLabel">Otomatik Sınıf Etiketi: 8-İ</span>
         <button id="dismissDetectBtn" class="smart-detect-dismiss" type="button">Kaldır</button>
       </div>
 
@@ -153,7 +154,7 @@
           <select id="composerClassSelect" class="composer-select" title="Sınıf Seç">
             <option value="">Oto</option>
           </select>
-          <textarea id="noteInput" rows="1" placeholder="Örn: 8a sayfa 42 ödev verildi..."></textarea>
+          <textarea id="noteInput" rows="1" placeholder="Örn: 8i sayfa 42 ödev verildi..."></textarea>
         </div>
 
         <button id="voiceNoteBtn" class="dock-circle-btn btn-voice" type="button" title="Sesli Not">
@@ -223,13 +224,13 @@
   <div id="classesSheet" class="sheet-backdrop">
     <div class="sheet-panel">
       <div class="sheet-top">
-        <h3>Sınıf Listesi</h3>
+        <h3>Sınıf Ekle / Düzenle</h3>
         <button class="tool-icon-btn close-sheet" type="button">&times;</button>
       </div>
       <form id="addClassForm" class="form-group">
-        <label for="newClassInput">Yeni Sınıf Ekle (Örn: 8A, 8-B, 7C)</label>
+        <label for="newClassInput">İstediğiniz Sınıf veya Grup Adını Yazın (Örn: 8İ, 7A, Etüt, Kurs)</label>
         <div style="display:flex;gap:8px;">
-          <input type="text" id="newClassInput" placeholder="8A" required />
+          <input type="text" id="newClassInput" placeholder="8İ veya istediğiniz isim..." required />
           <button type="submit" class="btn-primary-full" style="flex:0 0 auto;padding:0 18px;">Ekle</button>
         </div>
       </form>
@@ -251,7 +252,7 @@
         </div>
         <div class="form-group">
           <label for="lessonClassInput">Sınıf</label>
-          <input type="text" id="lessonClassInput" placeholder="8A" required />
+          <input type="text" id="lessonClassInput" placeholder="8İ" required />
         </div>
         <div class="form-group">
           <label for="lessonDetailInput">Not / Ders Adı (İsteğe Bağlı)</label>

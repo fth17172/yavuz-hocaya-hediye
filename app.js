@@ -1,28 +1,13 @@
-// Kürsü v7 Neon — Yavuz Hoca Saha Defteri (Syntax-Verified with Node.js)
+// Kürsü v8 Neon — Yavuz Hoca Saha Defteri
 
 document.addEventListener('DOMContentLoaded', () => {
   const STORAGE_KEYS = {
-    NOTES: 'kursu_v7_notes',
-    CLASSES: 'kursu_v7_classes',
-    SCHEDULE: 'kursu_v7_schedule',
-    NOTIFIED: 'kursu_v7_notified',
-    INIT_DONE: 'kursu_v7_initialized'
+    NOTES: 'kursu_v8_notes',
+    CLASSES: 'kursu_v8_classes',
+    SCHEDULE: 'kursu_v8_schedule',
+    NOTIFIED: 'kursu_v8_notified',
+    INIT_DONE: 'kursu_v8_initialized'
   };
-
-  // Migrate data from older versions if available
-  (function migrateOldData() {
-    ['v6', 'v5', 'v4'].forEach(ver => {
-      if (!localStorage.getItem(STORAGE_KEYS.NOTES) && localStorage.getItem(`kursu_${ver}_notes`)) {
-        localStorage.setItem(STORAGE_KEYS.NOTES, localStorage.getItem(`kursu_${ver}_notes`));
-      }
-      if (!localStorage.getItem(STORAGE_KEYS.CLASSES) && localStorage.getItem(`kursu_${ver}_classes`)) {
-        localStorage.setItem(STORAGE_KEYS.CLASSES, localStorage.getItem(`kursu_${ver}_classes`));
-      }
-      if (!localStorage.getItem(STORAGE_KEYS.SCHEDULE) && localStorage.getItem(`kursu_${ver}_schedule`)) {
-        localStorage.setItem(STORAGE_KEYS.SCHEDULE, localStorage.getItem(`kursu_${ver}_schedule`));
-      }
-    });
-  })();
 
   const WEEK_DAYS = ['Pazartesi', 'Salı', 'Çarşamba', 'Perşembe', 'Cuma'];
 
@@ -42,14 +27,14 @@ document.addEventListener('DOMContentLoaded', () => {
     timerRunning: false
   };
 
-  // First-time launch starter pack
+  // First-time launch: ONLY 8-İ as sample class, free to delete or add anything
   if (!localStorage.getItem(STORAGE_KEYS.INIT_DONE) && state.notes.length === 0) {
-    state.classes = ['8-A', '8-B', '7-A'];
+    state.classes = ['8-İ'];
     state.notes = [
       {
         id: String(Date.now() - 1000),
-        text: 'Yavuz Hocam, Öğretmenler Gününüz Kutlu Olsun! Alttaki kutuya "8a sayfa 42 ödev" yazarak veya mikrofona basarak anında sınıf etiketiyle not ekleyebilirsiniz.',
-        classTag: '8-A',
+        text: 'Yavuz Hocam, Öğretmenler Gününüz Kutlu Olsun! Tepedeki sınıfları yanındaki × tuşuyla silebilir veya "+ Sınıf" ile istediğiniz ismi ekleyebilirsiniz.',
+        classTag: '8-İ',
         createdAt: new Date().toISOString(),
         updatedAt: null,
         pinned: true,
@@ -232,12 +217,15 @@ document.addEventListener('DOMContentLoaded', () => {
     heroQuickBtn.onclick = () => switchView('schedule');
   }
 
-  // Class Normalization & Auto-Detection
+  // Flexible Class Normalization (Preserves Turkish 'İ' properly & allows custom names like "Kurs", "8-İ", "Etüt")
   function normalizeClass(raw) {
-    const cleaned = String(raw || '').trim().toUpperCase().replace(/\s+/g, '');
-    const match = cleaned.match(/^(\d{1,2})[-]?([A-ZÇĞİÖŞÜ])$/);
+    const trimmed = String(raw || '').trim();
+    if (!trimmed) return '';
+    const upperTr = trimmed.toLocaleUpperCase('tr-TR');
+    const compact = upperTr.replace(/\s+/g, '');
+    const match = compact.match(/^(\d{1,2})[-]?([A-ZÇĞİÖŞÜ])$/);
     if (match) return `${match[1]}-${match[2]}`;
-    return String(raw || '').trim().toUpperCase();
+    return upperTr;
   }
 
   function escapeRegExp(s) {
@@ -257,7 +245,7 @@ document.addEventListener('DOMContentLoaded', () => {
     }
     const autoMatch = text.match(/(?:^|\s)(\d{1,2})\s*-?\s*([a-zA-ZçğıöşüÇĞİÖŞÜ])(?=\s|$|[.,!?])/);
     if (autoMatch) {
-      return `${autoMatch[1]}-${autoMatch[2].toUpperCase()}`;
+      return `${autoMatch[1]}-${autoMatch[2].toLocaleUpperCase('tr-TR')}`;
     }
     return '';
   }
@@ -284,13 +272,30 @@ document.addEventListener('DOMContentLoaded', () => {
     refreshDetectedBanner();
   });
 
-  // Render Classes + Event Delegation
+  // Delete Class Helper (Works both from top bar '×' and modal)
+  function deleteClassItem(cls) {
+    state.classes = state.classes.filter(c => c !== cls);
+    if (state.activeClass === cls) state.activeClass = 'ALL';
+    saveState();
+    renderClasses();
+    renderManagedClasses();
+    renderNotes();
+    updateHeroBrief();
+    showToast(`${cls} sınıfı silindi`);
+  }
+
+  // Render Top Classes Bar with Direct Delete '×' Button on Every Class Pill
   function renderClasses() {
     let html = `<button type="button" class="pill-tab ${state.activeClass === 'ALL' ? 'active' : ''}" data-action="filter-class" data-cls="ALL">Tümü</button>`;
     state.classes.forEach(cls => {
-      html += `<button type="button" class="pill-tab ${state.activeClass === cls ? 'active' : ''}" data-action="filter-class" data-cls="${escapeHtml(cls)}">${escapeHtml(cls)}</button>`;
+      html += `
+        <div class="pill-tab-group ${state.activeClass === cls ? 'active' : ''}">
+          <button type="button" class="pill-tab-label" data-action="filter-class" data-cls="${escapeHtml(cls)}">${escapeHtml(cls)}</button>
+          <button type="button" class="pill-tab-del" data-action="remove-class" data-cls="${escapeHtml(cls)}" title="${escapeHtml(cls)} Sınıfını Sil">&times;</button>
+        </div>
+      `;
     });
-    html += `<button type="button" class="pill-tab pill-tab-add" data-action="open-classes">+ Sınıf</button>`;
+    html += `<button type="button" class="pill-tab pill-tab-add" data-action="open-classes">+ Sınıf Ekle</button>`;
     classScroller.innerHTML = html;
 
     const prevVal = composerClassSelect.value;
@@ -313,21 +318,28 @@ document.addEventListener('DOMContentLoaded', () => {
       composerClassSelect.value = state.activeClass !== 'ALL' ? state.activeClass : '';
       renderClasses();
       renderNotes();
+    } else if (action === 'remove-class') {
+      e.stopPropagation();
+      deleteClassItem(btn.dataset.cls);
     } else if (action === 'open-classes') {
       renderManagedClasses();
       openSheet('classesSheet');
+      setTimeout(() => {
+        const inp = document.getElementById('newClassInput');
+        if (inp) inp.focus();
+      }, 150);
     }
   });
 
   function renderManagedClasses() {
     if (state.classes.length === 0) {
-      managedClassesList.innerHTML = `<span style="font-size:0.8rem;color:var(--text-muted)">Henüz sınıf eklenmedi.</span>`;
+      managedClassesList.innerHTML = `<span style="font-size:0.8rem;color:var(--text-muted)">Henüz sınıf eklenmedi. Yukarıdan istediğiniz sınıfı ekleyebilirsiniz.</span>`;
       return;
     }
     managedClassesList.innerHTML = state.classes.map(c => `
       <span class="managed-chip">
         ${escapeHtml(c)}
-        <button type="button" data-action="remove-class" data-cls="${escapeHtml(c)}">&times;</button>
+        <button type="button" data-action="remove-class" data-cls="${escapeHtml(c)}" title="Sil">&times;</button>
       </span>
     `).join('');
   }
@@ -335,15 +347,7 @@ document.addEventListener('DOMContentLoaded', () => {
   managedClassesList.addEventListener('click', (e) => {
     const btn = e.target.closest('[data-action="remove-class"]');
     if (!btn) return;
-    const cls = btn.dataset.cls;
-    state.classes = state.classes.filter(c => c !== cls);
-    if (state.activeClass === cls) state.activeClass = 'ALL';
-    saveState();
-    renderClasses();
-    renderManagedClasses();
-    renderNotes();
-    updateHeroBrief();
-    showToast(`${cls} silindi`);
+    deleteClassItem(btn.dataset.cls);
   });
 
   document.getElementById('addClassForm').addEventListener('submit', (e) => {
@@ -353,11 +357,15 @@ document.addEventListener('DOMContentLoaded', () => {
     if (!norm) return;
     if (!state.classes.includes(norm)) {
       state.classes.push(norm);
+      state.activeClass = norm;
       saveState();
       renderClasses();
       renderManagedClasses();
+      renderNotes();
       updateHeroBrief();
       showToast(`${norm} sınıfı eklendi`);
+    } else {
+      showToast(`${norm} zaten mevcut`);
     }
     inp.value = '';
   });
@@ -421,7 +429,7 @@ document.addEventListener('DOMContentLoaded', () => {
     return `${d.toLocaleDateString('tr-TR', { day: 'numeric', month: 'short' })} • ${timeStr}`;
   }
 
-  // Render Notes + Event Delegation
+  // Render Notes with Staggered Animation Index
   function renderNotes() {
     const filtered = state.notes
       .filter(n => {
@@ -445,17 +453,17 @@ document.addEventListener('DOMContentLoaded', () => {
             </svg>
           </div>
           <h3>${state.activeClass === 'ALL' ? 'Not defteri hazır' : state.activeClass + ' için not yok'}</h3>
-          <p>Alttan yazın veya mikrofona dokunun. "8a" yazdığınızda sınıf etiketi otomatik eklenir.</p>
+          <p>Alttan yazın veya mikrofona dokunun. "8i" yazdığınızda sınıf etiketi otomatik eklenir.</p>
         </div>
       `;
       return;
     }
 
-    notesFeed.innerHTML = filtered.map(n => {
+    notesFeed.innerHTML = filtered.map((n, idx) => {
       const isEditing = state.editingNoteId === n.id;
 
       return `
-        <article class="note-card ${n.classTag ? 'has-class' : ''} ${n.pinned ? 'pinned' : ''} ${n.done ? 'done' : ''} ${isEditing ? 'editing' : ''}" data-id="${n.id}">
+        <article class="note-card ${n.classTag ? 'has-class' : ''} ${n.pinned ? 'pinned' : ''} ${n.done ? 'done' : ''} ${isEditing ? 'editing' : ''}" style="--i:${idx}" data-id="${n.id}">
           <div class="note-meta-row">
             <div class="note-badges">
               ${n.classTag ? `<span class="badge-class">${escapeHtml(n.classTag)}</span>` : ''}
@@ -491,7 +499,7 @@ document.addEventListener('DOMContentLoaded', () => {
             <div class="inline-edit-wrap">
               <textarea id="editArea-${n.id}" class="inline-edit-textarea" data-edit-id="${n.id}">${escapeHtml(n.text)}</textarea>
               <div class="inline-edit-controls">
-                <input type="text" id="editClass-${n.id}" class="inline-class-input" value="${escapeHtml(n.classTag || '')}" placeholder="Sınıf (8A)" />
+                <input type="text" id="editClass-${n.id}" class="inline-class-input" value="${escapeHtml(n.classTag || '')}" placeholder="Sınıf (8İ)" />
                 <div class="inline-edit-btns">
                   <button type="button" class="btn-edit-cancel" data-action="cancel-edit">Vazgeç</button>
                   <button type="button" class="btn-edit-save" data-action="save-edit" data-id="${n.id}">Kaydet</button>
@@ -667,8 +675,8 @@ document.addEventListener('DOMContentLoaded', () => {
       return;
     }
 
-    lessonsStack.innerHTML = lessons.map(l => `
-      <div class="lesson-card">
+    lessonsStack.innerHTML = lessons.map((l, idx) => `
+      <div class="lesson-card" style="--i:${idx}">
         <div class="lesson-left">
           <span class="lesson-time-pill">${escapeHtml(l.time)}</span>
           <div>
@@ -784,6 +792,7 @@ document.addEventListener('DOMContentLoaded', () => {
     btn.addEventListener('click', () => {
       clearInterval(state.timerInterval);
       state.timerRunning = false;
+      timerDisplay.classList.remove('running');
       timerToggleBtn.textContent = 'Başlat';
       state.timerSeconds = Number(btn.dataset.sec);
       updateTimerDisplay();
@@ -794,10 +803,12 @@ document.addEventListener('DOMContentLoaded', () => {
     if (state.timerRunning) {
       clearInterval(state.timerInterval);
       state.timerRunning = false;
+      timerDisplay.classList.remove('running');
       timerToggleBtn.textContent = 'Devam Et';
     } else {
       if (state.timerSeconds <= 0) state.timerSeconds = 300;
       state.timerRunning = true;
+      timerDisplay.classList.add('running');
       timerToggleBtn.textContent = 'Duraklat';
       state.timerInterval = setInterval(() => {
         state.timerSeconds--;
@@ -805,6 +816,7 @@ document.addEventListener('DOMContentLoaded', () => {
         if (state.timerSeconds <= 0) {
           clearInterval(state.timerInterval);
           state.timerRunning = false;
+          timerDisplay.classList.remove('running');
           timerToggleBtn.textContent = 'Başlat';
           if (navigator.vibrate) navigator.vibrate([300, 120, 300]);
           showToast('Süre doldu!');
@@ -816,6 +828,7 @@ document.addEventListener('DOMContentLoaded', () => {
   timerResetBtn.addEventListener('click', () => {
     clearInterval(state.timerInterval);
     state.timerRunning = false;
+    timerDisplay.classList.remove('running');
     state.timerSeconds = 300;
     timerToggleBtn.textContent = 'Başlat';
     updateTimerDisplay();

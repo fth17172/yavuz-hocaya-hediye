@@ -1,4 +1,4 @@
-const CACHE_NAME = 'kursu-v7-fixed-cache';
+const CACHE_NAME = 'kursu-v8-neon-cache';
 const ASSETS = [
   './',
   './index.html',
